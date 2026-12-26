@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex,nosnippet">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self' data:; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Закрытый доступ</title>
+<style id="entryStyle">
+*{box-sizing:border-box}
+body{margin:0;background:#0c0d10;color:#f6f4f1;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+#gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(ellipse at 30% 3%,#38241766,transparent 58%),radial-gradient(ellipse at 84% 90%,#232c3a52,transparent 48%)}
+form{width:min(410px,100%);background:linear-gradient(145deg,#1c1c20,#14151b 54%);border:1px solid #ffffff21;border-radius:24px;padding:clamp(23px,6.6vw,34px);box-shadow:0 24px 80px #0005, inset 0 1px #ffffff08}
+.mark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:#ea7b2a1e;color:#ffa05c;border:1px solid #ea7b2a21}
+h1{font-size:clamp(24px,6vw,28px);font-weight:650;line-height:1.16;letter-spacing:-.8px;margin:21px 0 10px}
+p{margin:0 0 24px;font-size:15px;line-height:1.5;color:#bab9bf}
+#label{font-size:14px;font-weight:550;display:block;margin:0 0 8px}
+.field{position:relative}
+input[type=password],input[type=text]{font:16px/1.3 ui-monospace,monospace;width:100%;height:52px;padding:0 49px 0 15px;border-radius:13px;border:1px solid #ffffff29;background:#ffffff09;color:#fff;outline:none}
+input::placeholder{color:#aaa9b2;font:15px system-ui}
+input[type=password]:focus,input[type=text]:focus{border-color:#f99750;box-shadow:0 0 0 3px #f997501c}
+button{color:inherit;cursor:pointer;background:transparent;border:0;padding:0;font:inherit}
+button:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid #ffa364;outline-offset:3px}
+#eye{height:42px;width:42px;position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;color:#c3c2ca;border-radius:10px}
+#eye:hover{background:#ffffff0d}
+.remember{cursor:pointer;display:flex;align-items:center;gap:10px;font-size:14px;color:#ceced4;min-height:45px;margin:7px 0 13px}
+.remember input{accent-color:#f08b3f;width:17px;height:17px;margin:0;cursor:pointer}
+#submit{height:50px;width:100%;background:#fb964b;color:#231408;font-size:16px;font-weight:650;border-radius:30px}
+#submit:hover{background:#ffa661}
+#submit:active{background:#ed873a}
+#submit:disabled{opacity:.68;cursor:progress}
+#notice:not(:empty){font-size:14px;color:#ffb099;margin:0 0 17px}
+#gate[hidden]{display:none}
+</style>
+</head>
+<body>
+<main id="gate">
+<form id="entry" aria-labelledby="gateTitle" autocomplete="off">
+<div class="mark"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2.3"/></svg></div>
+<h1 id="gateTitle">Закрытый доступ</h1>
+<p>Введите пароль для входа в пульт.</p>
+<label id="label" for="pwd">Пароль</label>
+<div class="field">
+<input type="password" id="pwd" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="notice" placeholder="Введите пароль" required>
+<button id="eye" type="button" aria-label="Показать пароль" aria-pressed="false">
+<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12S5.6 5 12 5s10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3.1"/><path id="strike" d="M3 3l18 18" style="display:none"/></svg>
+</button></div>
+<label class="remember"><input id="remember" type="checkbox" checked>Запомнить в этом браузере на 24 часа</label>
+<div id="notice" role="status" aria-live="polite"></div>
+<button type="submit" id="submit">Открыть</button>
+<noscript>Для входа нужен JavaScript.</noscript>
+</form>
+</main>
+<div id="root"></div>
+<script>
+(()=>{
+'use strict';
+const byId=id=>document.getElementById(id);
+const input=byId('pwd'), button=byId('submit'), eye=byId('eye'), notice=byId('notice');
+const scope='timeline-access:'+location.pathname.replace(/index\.html$/,'');
+const ttl=86400000;
+let deadline=0,timer,busy=false,closed=false,sessionKey=null;
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel(scope):null;
+const store=async(mode,value)=>new Promise((resolve,reject)=>{
+  const req=indexedDB.open(scope,1);
+  req.onerror=req.onblocked=()=>reject(Error('storage'));
+  req.onupgradeneeded=()=>req.result.createObjectStore('session');
+  req.onsuccess=()=>{
+    const db=req.result;
+    try{
+      const tx=db.transaction('session',mode==='read'?'readonly':'readwrite');
+      const s=tx.objectStore('session');
+      const op=mode==='read'?s.get('access'):mode==='erase'?s.delete('access'):s.put(value,'access');
+      tx.oncomplete=()=>{db.close();resolve(op.result)};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error('storage'))};
+    }catch(err){db.close();reject(err)}
+  };
+});
+async function lock(notify=true){
+  if(closed)return;
+  closed=true;
+  clearTimeout(timer);
+  byId('root').replaceChildren();
+  document.documentElement.style.visibility='hidden';
+  if(notify){
+    try{await store('erase')}catch{}
+    if(channel)channel.postMessage('lock');
+    try{localStorage.setItem(scope+':logout',String(Date.now()))}catch{}
+  }
+  location.reload();
+}
+window.lockTimeline=()=>lock();
+if(channel)channel.onmessage=e=>{if(e.data==='lock')lock(false)};
+addEventListener('storage',e=>{if(e.key===scope+':logout')lock(false)});
+function checkTime(){
+  if(!deadline)return;
+  clearTimeout(timer);
+  if(Date.now()>=deadline){lock();return}
+  timer=setTimeout(checkTime,Math.min(60000,deadline-Date.now()));
+}
+document.addEventListener('visibilitychange',checkTime);
+addEventListener('focus',checkTime);
+addEventListener('pageshow',e=>{if(e.persisted){location.reload();return}checkTime()});
+addEventListener('pagehide',()=>{if(deadline)document.documentElement.style.visibility='hidden'});
+eye.onclick=()=>{
+  const visible=input.type==='password';
+  input.type=visible?'text':'password';
+  eye.setAttribute('aria-pressed',String(visible));
+  eye.setAttribute('aria-label',visible?'Скрыть пароль':'Показать пароль');
+  byId('strike').style.display=visible?'':'none';
+  input.focus();
+};
+function setBusy(on,automatic=false){
+  busy=on;button.disabled=on;input.readOnly=on;
+  button.textContent=on?(automatic?'Открываем…':'Проверяем…'):'Открыть';
+}
+let pending;
+function payload(){
+  if(!pending)pending=fetch('./payload.bin',{cache:'no-store',credentials:'omit'}).then(async response=>{
+    if(!response.ok)throw Error('fetch');
+    const arr=new Uint8Array(await response.arrayBuffer());
+    if(arr.length<52||String.fromCharCode(...arr.slice(0,4))!=='TML1')throw Error('fetch');
+    return arr;
+  }).catch(err=>{pending=null;throw err});
+  return pending;
+}
+async function derive(secret,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},base,{name:'AES-GCM',length:256},false,['decrypt']);
+}
+async function unlock(saved){
+  if(busy||closed)return;
+  if(!crypto.subtle||typeof DecompressionStream==='undefined'||!HTMLScriptElement.supports?.('importmap')){
+    notice.textContent='Откройте страницу в актуальной версии браузера по HTTPS.';return
+  }
+  setBusy(true,!!saved);
+  notice.textContent='';
+  try{
+    const arr=await payload();
+    const key=saved?saved.key:await derive(input.value.trim(),arr.slice(4,20));
+    let bytes;
+    try{bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:arr.slice(20,32),additionalData:arr.slice(0,20)},key,arr.subarray(32))}
+    catch{
+      if(saved)await store('erase').catch(()=>{});
+      notice.textContent=saved?'Введите пароль заново.':'Неверный пароль. Проверьте раскладку и попробуйте ещё раз.';
+      input.value='';input.focus();return
+    }
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const app=await new Response(stream).json();
+    if(closed)return;
+    const until=saved?saved.until:Date.now()+ttl;
+    if(until<=Date.now()){await lock();return}
+    if(!saved){
+      if(byId('remember').checked){
+        try{await store('save',{key,until})}catch{sessionKey='Хранилище браузера недоступно. При следующем входе пароль потребуется снова.'}
+      }else await store('erase').catch(()=>{});
+    }
+    input.value='';input.type='password';
+    if(closed)return;
+    deadline=until;checkTime();
+    const style=document.createElement('style');style.textContent=app.css;
+    const core=URL.createObjectURL(new Blob([app.core],{type:'text/javascript'}));
+    const effects=URL.createObjectURL(new Blob([app.effects],{type:'text/javascript'}));
+    const map=document.createElement('script');
+    map.type='importmap';map.textContent=JSON.stringify({imports:{'@timeline/main':core,'@timeline/effects':effects}});
+    document.head.append(map);
+    window.__BAKED_CUTS__=app.images;
+    let theme;try{theme=localStorage.getItem('hrum-theme')}catch{}
+    const light=theme==='light'||(theme!=='dark'&&matchMedia('(prefers-color-scheme: light)').matches);
+    const html=document.documentElement;
+    html.dataset.theme=light?'light':'dark';html.classList.toggle('dark',!light);
+    document.querySelector('meta[name=color-scheme]').content='dark light';
+    document.head.append(style);
+    await import('@timeline/main');
+    byId('gate').remove();byId('entryStyle').remove();
+    document.title=app.title;
+    if(sessionKey){
+      const msg=document.createElement('div');msg.setAttribute('role','status');msg.textContent=sessionKey;
+      msg.style.cssText='padding:10px;background:#33241a;color:white;text-align:center';
+      document.body.prepend(msg);
+    }
+  }catch(err){
+    notice.textContent='Не удалось открыть страницу. Обновите её и попробуйте снова.';
+    if(deadline){await store('erase').catch(()=>{});deadline=0;clearTimeout(timer)}
+  }finally{setBusy(false)}
+}
+byId('entry').onsubmit=e=>{e.preventDefault();unlock(null)};
+(async()=>{
+  let saved;try{saved=await store('read')}catch{}
+  if(saved&&saved.key&&Number.isFinite(saved.until)&&saved.until>Date.now()&&saved.until<=Date.now()+ttl){
+    await unlock(saved);
+  }else if(saved)await store('erase').catch(()=>{});
+})();
+})();
+</script>
+</body>
+</html>
